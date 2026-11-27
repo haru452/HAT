@@ -31,6 +31,7 @@ python setup.py develop
 |---|---|
 | `datasets/GT` | 学習用の高解像度画像 |
 | `datasets/LR` | 学習用の低解像度画像（下のスクリプトで作る） |
+| `datasets/LR_bilinear` | bilinear 版の学習用の低解像度画像（`--method bilinear` で作る） |
 | `datasets/val/GT`, `datasets/val/LR` | 検証用（学習に使わない画像を 50〜100 枚ほど） |
 | `experiments/pretrained_models/HAT-L_SRx2_ImageNet-pretrain.pth` | 学習済みの重み（下の Google Drive から） |
 
@@ -39,6 +40,7 @@ LR 画像の作り方（GT を 1/2 に縮小。GT と同じファイル名で出
 python options/make_lr.py
 python options/make_lr.py --gt datasets/val/GT --lr datasets/val/LR
 ```
+- 縮小は既定で bicubic。`--method bilinear` で bilinear になる。
 - 縦横が 2 の倍数でない画像は飛ばされる。`--crop-gt` を付けると GT の端を切ってそろえる（GT を上書きする）。
 - GT 画像の短辺が 128 未満だと学習でエラーになる。
 
@@ -54,11 +56,43 @@ python hat/train.py -opt options/train/train_HAT-L_SRx2_finetune.yml
 ```
 python hat/train.py -opt options/train/train_HAT-L_SRx2_finetune_realesrgan.yml
 ```
-- `datasets/LR` は使わない。学習中に `datasets/GT` から、Real-ESRGAN と同じ 2 段階の劣化（ぼかし・リサイズ・ノイズ・sinc）で毎回 LR を作る。
+- `datasets/LR` は使わない。学習中に `datasets/GT` から、Real-ESRGAN と同じ仕組み（basicsr の 2 段階の劣化）で毎回 LR を作る。ただし設定でランダムなリサイズ・2 回目のぼかし・sinc・JPEG は切ってあり、実際にかかるのは次の行の弱い劣化だけ。
 - 劣化の値は EDSR の学習と同じ `Real-ESRGAN/EDSR/degradation_lunar_mild.yml`（月面向けの弱い劣化：ぼかし → 1/2 に縮小 → 白黒ノイズ。sinc と JPEG はなし）。
 - 正解は強調しない（`gt_usm: false`、EDSR の既定と同じ）。
 - **LR を前もって作る必要はない**（`options/make_lr.py` は不要）。
 - 検証は bicubic 版と同じ `datasets/val`（全 1909 枚、1 回約 9.5 時間）。検証は 30k・60k・90k iter と最後の計 4 回で、全体で約 3 日 1 時間。結果は `experiments/train_HAT-L_SRx2_finetune_realesrgan/` に保存される。
+
+### bilinear で縮小した LR で学習する場合
+bicubic 版との違いは、学習用 LR を bilinear で縮小することだけ。iteration・学習率・バッチサイズ・検証の回数はすべて同じ。
+
+**手順**
+1. サーバーで最新のコードにする（bilinear 用の yml と `--method` はこの更新で入った）
+   ```
+   git pull
+   ```
+2. bilinear で LR を作る（初回だけ。`datasets/GT` → `datasets/LR_bilinear`）
+   ```
+   python options/make_lr.py --method bilinear --lr datasets/LR_bilinear
+   ```
+   - 最後に「完了(スキップ/エラー 0 件)」と出ればよい。スキップがあるときは `--crop-gt` を付けて作り直す。
+   - 枚数が GT と同じか確かめる: `ls datasets/GT | wc -l` と `ls datasets/LR_bilinear | wc -l`
+3. 学習を始める（SSH が切れても止まらないように `nohup` で動かす）
+   ```
+   nohup python hat/train.py -opt options/train/train_HAT-L_SRx2_finetune_bilinear.yml > train_out_bilinear.log 2>&1 &
+   ```
+4. 進み具合を見る
+   ```
+   tail -5 train_out_bilinear.log
+   ```
+5. 終わったら推論する（約 3 日 1 時間後。重みは `experiments/train_HAT-L_SRx2_finetune_bilinear/models/`）
+   ```
+   python hat/infer.py --weight experiments/train_HAT-L_SRx2_finetune_bilinear/models/net_g_100000.pth
+   ```
+
+**メモ**
+- 検証は bicubic 版・Real-ESRGAN 方式と同じ `datasets/val`（bicubic で縮小した LR、全 1909 枚）。3 つを同じ検証データで比べるため。検証は 30k・60k・90k・最後の 4 回。
+- 結果（ログ・重み）は `experiments/train_HAT-L_SRx2_finetune_bilinear/` に保存される。
+- 別の学習が動いている間は始めない（GPU のメモリが足りなくなる）。
 
 ### 学習の止め方・注意
 - BasicSR は学習の最後（`End of training.` のあと）にもう一度検証をする。最後の iter が `val_freq` の倍数だと、同じ検証を 2 回することになる。1 回目の結果がログに出ていて、重み（`models/net_g_<iter>.pth`）が保存されていれば、`kill <PID>` で止めてよい。
