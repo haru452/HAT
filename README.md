@@ -69,7 +69,7 @@ python hat/train.py -opt options/train/train_HAT-L_SRx2_finetune_realesrgan_blur
 - 上の `train_HAT-L_SRx2_finetune_realesrgan.yml`（mild）から、ぼかし `blur_sigma` だけを変えた設定。ノイズ・初期重み・学習回数などは同じ。
   - `..._blur055.yml`: `[0.55, 0.5501]`（カメラの PSF σ 0.55 にほぼ固定。basicsr は下限 < 上限が必要なので幅 0.0001 を付けた）
   - `..._blur045-065.yml`: `[0.45, 0.65]`（0.55 を中心に幅を持たせた版）
-- **`blur045-065` は学習中の検証（val）を行わない**（yml の val をコメントアウトしてある。val は bicubic 縮小で、mild 系の劣化で学習したモデルの良し悪しを測れず、学習時間も長くなるため）。重みの保存（`save_checkpoint_freq: 1e4`）は残してある。`blur055` は val あり（mild と同じ）。
+- **`blur045-065` の val は 400 枚だけ**（`meta_info_file: datasets/val/val400_meta.txt`。`val_freq` と重みの保存 `save_checkpoint_freq` は変えていない）。EDSR の `--val_max_images 400` と同じ 400 枚のファイル名リストで、Real-ESRGAN 側で作ったものをコピーして使う。手順と確認は `Real-ESRGAN/README.md` の「val を 400 枚に絞る」。`blur055` は val を全枚使う（mild と同じ）。
 - 結果は `experiments/<yml の name>/` に保存される（mild の結果とは重ならない）。
 - 理由と、Real-ESRGAN・EDSR 側の同じ設定は `Real-ESRGAN/README.md` の「ぼかしを弱めた劣化で学習し直す」を見る。
 

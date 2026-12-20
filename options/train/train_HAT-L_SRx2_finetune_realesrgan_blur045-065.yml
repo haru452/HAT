@@ -89,15 +89,18 @@ datasets:
     dataset_enlarge_ratio: 1
     prefetch_mode: ~
 
-  # [blur045-065] 検証データは使わない (下の val ブロックの説明を参照)。
-#   val_1:
-#     name: my_val
-#     type: PairedImageDataset
-    # 検証は datasets/val の全 1909 枚を使う (1 回に約 9.5 時間かかるので、val_freq で回数を減らしている)
-#     dataroot_gt: ./datasets/val/GT
-#     dataroot_lq: ./datasets/val/LR
-#     io_backend:
-#       type: disk
+  val_1:
+    name: my_val
+    type: PairedImageDataset
+    # 検証は 400 枚だけ使う (下の meta_info_file)。全枚だと 1 回に時間がかかるため
+    dataroot_gt: ./datasets/val/GT
+    dataroot_lq: ./datasets/val/LR
+    # [blur045-065] val は 400 枚だけ使う。EDSR の --val_max_images 400 と同じ 400 枚 (名前順に並べた中から等間隔) のファイル名リスト。
+    # 作り方は README の「val を 400 枚に絞る」。リストの各行は GT のファイル名 (dataroot_gt からの相対)。LQ は dataroot_lq の同じ名前を使う。
+    # Real-ESRGAN 側の dataset/val/val400_meta.txt をコピーして使う (同じ 400 枚にするため)。名前が datasets/val/GT と LR に無いと、最初の検証で止まる。
+    meta_info_file: datasets/val/val400_meta.txt
+    io_backend:
+      type: disk
 
 # network structures (bicubic 版と同じ)
 network_g:
@@ -148,25 +151,23 @@ train:
     loss_weight: 1.0
     reduction: mean
 
-# [blur045-065] 検証 (val) は行わない。val はバイキュービック縮小で、mild 系の劣化で学習したモデルの良し悪しを測れず、枚数が多いと学習時間も長くなるため。
-# 重みの保存 (logger.save_checkpoint_freq) は変えていない。元の設定は下にコメントアウトして残してある。
 # validation settings
-# val:
-#   val_freq: !!float 3e4  # 30k, 60k, 90k iter と学習の最後 (100k) の計4回検証する (1回約9.5時間。全体で約3日1時間)
-#   save_img: false
-#   pbar: true
+val:
+  val_freq: !!float 3e4  # 30k, 60k, 90k iter と学習の最後 (100k) の計4回検証する (1回約9.5時間。全体で約3日1時間)
+  save_img: false
+  pbar: true
 
-#   metrics:
-#     psnr:
-#       type: calculate_psnr
-#       crop_border: 2
-#       test_y_channel: true
-#       better: higher
-#     ssim:
-#       type: calculate_ssim
-#       crop_border: 2
-#       test_y_channel: true
-#       better: higher
+  metrics:
+    psnr:
+      type: calculate_psnr
+      crop_border: 2
+      test_y_channel: true
+      better: higher
+    ssim:
+      type: calculate_ssim
+      crop_border: 2
+      test_y_channel: true
+      better: higher
 
 # logging settings
 logger:
